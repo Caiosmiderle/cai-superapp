@@ -163,5 +163,18 @@ struct Seletor: View {
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 6)
+        // Faixa de vidro do topo da tela até o seletor, sumindo embaixo: o conteúdo que rola por
+        // trás (lista do Anilha, página do imacros) não aparece cru sob o relógio.
+        .background(alignment: .top) {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.65),
+                                           .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+        }
     }
 }
