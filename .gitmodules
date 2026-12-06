@@ -1,0 +1,9 @@
+[submodule "apps/crunning"]
+	path = apps/crunning
+	url = https://github.com/Caiosmiderle/crunning.git
+[submodule "apps/anilha"]
+	path = apps/anilha
+	url = https://github.com/Caiosmiderle/anilha.git
+[submodule "apps/macros"]
+	path = apps/macros
+	url = https://github.com/Caiosmiderle/macros-app.git

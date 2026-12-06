@@ -1,0 +1,44 @@
+# Puxa a última versão da main de cada app (submódulos) e, se algo mudou, compila um .ipa novo.
+# Toda segunda de manhã, a tempo da reinstalação semanal do Sideloadly (conta gratuita: 7 dias),
+# ou quando pedido (Actions > Atualizar os apps > Run workflow).
+name: Atualizar os apps
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * 1"   # segunda, 06:00 em Brasília
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Puxar a main dos três apps
+        id: puxar
+        run: |
+          git submodule update --remote --recursive
+          git submodule status
+          if git diff --quiet; then
+            echo "mudou=nao" >> "$GITHUB_OUTPUT"
+            echo "Nada novo nos apps."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Apps atualizados" -m "$(git submodule status)"
+            git push
+            echo "mudou=sim" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Push feito com o GITHUB_TOKEN não dispara outros workflows; o workflow_dispatch dispara.
+      - name: Compilar o .ipa novo
+        if: steps.puxar.outputs.mudou == 'sim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main

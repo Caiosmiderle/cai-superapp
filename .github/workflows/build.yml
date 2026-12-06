@@ -1,0 +1,124 @@
+# Compila o C.A.I. Superapp num Mac do GitHub e publica o .ipa NÃO assinado (Sideloadly assina).
+# Roda quando pedido (Actions > Build > Run workflow), a cada push na main e depois da
+# atualização semanal dos submódulos (atualizar.yml).
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publicar_release:
+        description: "Publicar o .ipa também como Release (link fixo para baixar)"
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+
+permissions:
+  contents: write   # necessário para criar a Release
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Baixar o código e os três apps (submódulos)
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Versões dos apps neste build
+        run: git submodule status
+
+      - name: Escolher o Xcode estável mais novo
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -1)
+          echo "Usando $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Juntar os recursos dos apps
+        run: bash tools/montar-recursos.sh
+
+      - name: Gerar o projeto do Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compilar (archive sem assinatura)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project CAI.xcodeproj \
+            -scheme CAI \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/CAI.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || true
+          echo "::group::Erros do compilador (sem repetição)"
+          grep -E 'error:' "$RUNNER_TEMP/xcodebuild.log" | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -80 || echo "nenhum"
+          echo "::endgroup::"
+          echo "Avisos: $(grep -E 'warning:' "$RUNNER_TEMP/xcodebuild.log" | sort -u | wc -l | tr -d ' ')"
+          grep -E '\*\* (ARCHIVE|BUILD) (SUCCEEDED|FAILED) \*\*' "$RUNNER_TEMP/xcodebuild.log" || true
+          test -d "$RUNNER_TEMP/CAI.xcarchive/Products/Applications/CAI.app"
+
+      - name: Mostrar os erros no resumo (falha)
+        if: failure()
+        run: |
+          {
+            echo '### Erros do compilador'
+            echo '```'
+            grep -E 'error:' "$RUNNER_TEMP/xcodebuild.log" | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Guardar o log do Xcode se falhar
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: xcodebuild-log-${{ github.run_number }}
+          path: ${{ runner.temp }}/xcodebuild.log
+          retention-days: 7
+
+      - name: Empacotar o .ipa
+        run: |
+          APP="$RUNNER_TEMP/CAI.xcarchive/Products/Applications/CAI.app"
+          ls "$APP/PlugIns" "$APP/Frameworks"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/CAI.ipa" Payload)
+          ls -lh CAI.ipa
+          shasum -a 256 CAI.ipa | tee CAI.ipa.sha256
+
+      - name: Guardar o .ipa como artefato
+        uses: actions/upload-artifact@v6
+        with:
+          name: CAI-build-${{ github.run_number }}
+          path: |
+            CAI.ipa
+            CAI.ipa.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publicar a Release
+        if: github.event_name == 'push' || inputs.publicar_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          NOTAS=$(printf 'Build %s (commit %s). .ipa NÃO assinado: instale pelo Sideloadly (docs/INSTALAR.md).\n\nApps neste build:\n```\n%s\n```' \
+            "${{ github.run_number }}" "${GITHUB_SHA::7}" "$(git submodule status)")
+          gh release create "$TAG" CAI.ipa CAI.ipa.sha256 \
+            --target "$GITHUB_SHA" \
+            --title "C.A.I. $TAG" \
+            --notes "$NOTAS" \
+            --prerelease

@@ -1,0 +1,5 @@
+# Gerados no CI (xcodegen e tools/montar-recursos.sh)
+*.xcodeproj
+Gerado/
+build/
+.DS_Store

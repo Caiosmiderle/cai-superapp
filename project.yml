@@ -1,0 +1,155 @@
+# C.A.I. Superapp: CRUNNING, Anilha e imacros num app só, com um seletor em cima.
+# Os três apps vêm por submódulo (apps/) e entram como estão: CRUNNING e Anilha viram módulos
+# (frameworks) sem o @main de cada um; o imacros é o site do GitHub Pages numa WKWebView.
+# Gerar: bash tools/montar-recursos.sh && xcodegen generate   (o CI faz isso)
+name: CAI
+
+options:
+  bundleIdPrefix: io.github.caiosmiderle
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: pt-BR
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"     # o CI troca pelo número do build
+    GENERATE_INFOPLIST_FILE: "YES"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    DEAD_CODE_STRIPPING: "YES"
+    TARGETED_DEVICE_FAMILY: "1"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+
+packages:
+  CrunningCore:
+    path: apps/crunning/CrunningCore
+  AnilhaCore:
+    path: apps/anilha/ios/AnilhaCore
+  Supabase:
+    url: https://github.com/supabase/supabase-swift.git
+    exactVersion: ${SUPABASE_VERSAO}   # a mesma do Anilha (tools/montar-recursos.sh)
+
+targets:
+  CAI:
+    type: application
+    platform: iOS
+    sources:
+      - Casco
+      - Compartilhado
+      - Recursos
+      - path: Gerado/CrunningAssets.xcassets
+        buildPhase: resources
+      # Os apps rodam como módulos e procuram textos e arquivos no Bundle.main.
+      - path: apps/crunning/App/Recursos/Localizable.xcstrings
+        buildPhase: resources
+      - path: apps/anilha/ios/App/Recursos/exercises.json
+        buildPhase: resources
+      - path: apps/anilha/ios/App/Recursos/howto.json
+        buildPhase: resources
+    dependencies:
+      - target: CrunningKit
+      - target: AnilhaKit
+      - target: CAIWidgets
+    settings:
+      base:
+        PRODUCT_NAME: CAI
+        # O mesmo ID do CRUNNING: o Sideloadly instala por cima e as corridas, a chave do
+        # Claude e o Strava (só no iPhone) continuam lá.
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.caiosmiderle.crunning
+        INFOPLIST_FILE: Suporte/App-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: C.A.I.
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_EMIT_LOC_STRINGS: "NO"
+
+  # CRUNNING como módulo: o app inteiro menos o @main (CrunningMain.swift) e os recursos.
+  CrunningKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: apps/crunning/App
+        excludes:
+          - CrunningMain.swift
+          - Recursos
+      - apps/crunning/Compartilhado
+      - Adaptadores/Crunning
+    dependencies:
+      - package: CrunningCore
+        product: CrunningCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.caiosmiderle.cai.crunningkit
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SUPERAPP"
+        SWIFT_EMIT_LOC_STRINGS: "NO"
+        SKIP_INSTALL: "YES"
+
+  # Anilha como módulo: o app inteiro menos o @main (AnilhaMain.swift) e os recursos.
+  AnilhaKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: apps/anilha/ios/App
+        excludes:
+          - AnilhaMain.swift
+          - Recursos
+      - apps/anilha/ios/Compartilhado
+      - Adaptadores/Anilha
+    dependencies:
+      - package: Supabase
+        product: Supabase
+      - package: AnilhaCore
+        product: AnilhaCore
+      - package: AnilhaCore
+        product: AnilhaCache
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.caiosmiderle.cai.anilhakit
+        # ANILHA_APP: o botão "Série feita" chama a conta (como no app sozinho).
+        # SUPERAPP: banco próprio (anilha.store), porque o padrão é do CRUNNING.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ANILHA_APP SUPERAPP"
+        SWIFT_STRICT_CONCURRENCY: complete
+        SWIFT_EMIT_LOC_STRINGS: "NO"
+        SKIP_INSTALL: "YES"
+
+  # Uma extensão só com as três Live Activities (conta gratuita: um App ID em vez de três).
+  CAIWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: apps/crunning/Widgets
+        excludes:
+          - CrunningWidgetsMain.swift
+      - apps/crunning/Compartilhado
+      - path: apps/anilha/ios/Widgets
+        excludes:
+          - AnilhaWidgetsMain.swift
+      - apps/anilha/ios/Compartilhado
+      - Widgets
+      - Compartilhado
+    dependencies:
+      - package: CrunningCore
+        product: CrunningCore
+    settings:
+      base:
+        PRODUCT_NAME: CAIWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.caiosmiderle.crunning.widgets
+        INFOPLIST_FILE: Suporte/Widgets-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: C.A.I.
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+
+schemes:
+  CAI:
+    build:
+      targets:
+        CAI: all
+    run:
+      config: Debug
+    archive:
+      config: Release
