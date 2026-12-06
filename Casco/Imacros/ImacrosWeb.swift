@@ -1,3 +1,5 @@
+import Combine
+import Observation
 import SwiftUI
 import UIKit
 import WebKit
@@ -29,11 +31,15 @@ final class ImacrosWeb: NSObject {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true   // vídeo da câmera no leitor de código de barras
         config.userContentController.add(ponte, name: "imacros")
+        // Avisa o site, antes de ele carregar, que a barra de abas é nativa (ele esconde a dele).
+        config.userContentController.addUserScript(WKUserScript(source: "window.__caiTabBar = true;",
+                                                                injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
-        web.allowsBackForwardNavigationGestures = false
+        // Voltar deslizando da borda: o site navega por #rota, que entra no histórico da página.
+        web.allowsBackForwardNavigationGestures = true
         web.scrollView.contentInsetAdjustmentBehavior = .never   // o site usa env(safe-area-inset-*)
         web.isOpaque = false
         web.backgroundColor = .systemBackground
@@ -45,6 +51,12 @@ final class ImacrosWeb: NSObject {
         return web
     }
 
+    /// Troca de tela pela barra nativa (NativeBridge.tsx expõe `imacrosNavigate`).
+    func ir(_ rota: String) {
+        guard let webView, rota.hasPrefix("/"), !rota.contains("'"), !rota.contains("\\") else { return }
+        webView.evaluateJavaScript("window.imacrosNavigate && window.imacrosNavigate('\(rota)')")
+    }
+
     func recarregar() {
         aoFalhar?(nil)
         webView?.load(URLRequest(url: Self.endereco))
@@ -52,6 +64,8 @@ final class ImacrosWeb: NSObject {
 
     /// Solta a página (memória). Na próxima vez ela abre de novo, com os dados no aparelho.
     func liberar() {
+        AbasImacros.compartilhada.rota = nil
+        AbasImacros.compartilhada.barra = true
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "imacros")
         webView?.removeFromSuperview()
         webView = nil
@@ -134,26 +148,47 @@ enum Topo {
     }
 }
 
+/// O que a barra de abas nativa precisa saber do site: a tela atual e se alguma sheet está aberta.
+@MainActor
+@Observable
+final class AbasImacros {
+    static let compartilhada = AbasImacros()
+    /// nil até o site dizer a rota: um site antigo, sem a ponte da barra, continua com a barra dele.
+    var rota: String?
+    var barra = true
+}
+
 /// A página do imacros na tela, com aviso e "Tentar de novo" se a primeira abertura falhar.
 struct ImacrosTela: View {
     @State private var erro: String?
+    @State private var abas = AbasImacros.compartilhada
+    @State private var teclado = false
 
     var body: some View {
-        ImacrosPagina(erro: $erro)
-            .ignoresSafeArea(.container, edges: .bottom)
-            .overlay {
-                if let erro {
-                    ContentUnavailableView {
-                        Label("Não deu para abrir o imacros", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text("Na primeira vez ele precisa de internet; depois funciona offline.\n\(erro)")
-                    } actions: {
-                        Button("Tentar de novo") { ImacrosWeb.compartilhada.recarregar() }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .background(.background)
-                }
+        ZStack(alignment: .bottom) {
+            ImacrosPagina(erro: $erro)
+                .ignoresSafeArea(.container, edges: .bottom)
+            if let rota = abas.rota, abas.barra, !teclado, erro == nil {
+                BarraImacros(rota: rota)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+        .animation(.snappy(duration: 0.22), value: abas.barra && !teclado)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in teclado = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in teclado = false }
+        .overlay {
+            if let erro {
+                ContentUnavailableView {
+                    Label("Não deu para abrir o imacros", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text("Na primeira vez ele precisa de internet; depois funciona offline.\n\(erro)")
+                } actions: {
+                    Button("Tentar de novo") { ImacrosWeb.compartilhada.recarregar() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .background(.background)
+            }
+        }
     }
 }
 
@@ -174,4 +209,60 @@ private struct ImacrosPagina: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+/// A barra de abas do imacros em vidro, como as do CRUNNING e do Anilha. As seis abas do site.
+struct BarraImacros: View {
+    let rota: String
+
+    private struct Aba: Sendable {
+        let rota: String, nome: String, icone: String
+        var tambem: [String] = []
+    }
+    private static let abas = [
+        Aba(rota: "/", nome: "Hoje", icone: "house"),
+        Aba(rota: "/plano", nome: "Plano", icone: "list.clipboard"),
+        Aba(rota: "/marmitas", nome: "Marmitas", icone: "takeoutbag.and.cup.and.straw"),
+        Aba(rota: "/chat", nome: "Chat", icone: "bubble.left.and.bubble.right"),
+        Aba(rota: "/progresso", nome: "Progresso", icone: "chart.line.uptrend.xyaxis"),
+        Aba(rota: "/perfil", nome: "Perfil", icone: "person.crop.circle", tambem: ["/config"]),
+    ]
+
+    private func ativa(_ aba: Aba) -> Bool {
+        aba.rota == "/" ? rota == "/" || rota.isEmpty
+            : rota.hasPrefix(aba.rota) || aba.tambem.contains { rota.hasPrefix($0) }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Self.abas, id: \.rota) { aba in
+                let marcada = ativa(aba)
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    ImacrosWeb.compartilhada.ir(aba.rota)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: aba.icone)
+                            .symbolVariant(marcada ? .fill : .none)
+                            .font(.system(size: 18, weight: marcada ? .semibold : .regular))
+                            .frame(height: 24)
+                        Text(aba.nome)
+                            .font(.system(size: 10, weight: marcada ? .semibold : .medium))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(marcada ? ImacrosWeb.cor : Color.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(aba.nome)
+                .accessibilityAddTraits(marcada ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 2)
+    }
 }

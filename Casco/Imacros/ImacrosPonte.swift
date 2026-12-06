@@ -5,7 +5,9 @@ import WebKit
 /// Recebe as mensagens do site (src/native/bridge.ts no macros-app):
 /// - `today`: resumo do dia para a Live Activity "Próxima refeição";
 /// - `file`: arquivo exportado (o WKWebView não baixa blob), aberto na folha de compartilhar;
-/// - `backup`: um por dia, guardado em Documentos/imacros-backups (app Arquivos > C.A.I.).
+/// - `backup`: um por dia, guardado em Documentos/imacros-backups (app Arquivos > C.A.I.);
+/// - `route` e `chrome`: a tela atual e se há sheet aberta, para a barra de abas nativa;
+/// - `haptic`: vibração nos toques importantes.
 @MainActor
 final class ImacrosPonte: NSObject, WKScriptMessageHandler {
     private let atividade = AtividadeRefeicao()
@@ -24,8 +26,26 @@ final class ImacrosPonte: NSObject, WKScriptMessageHandler {
         case "backup":
             guard let nome = corpo["filename"] as? String, let texto = corpo["text"] as? String else { return }
             guardarBackup(nome: nome, texto: texto)
+        case "route":
+            guard let rota = corpo["path"] as? String, rota.count <= 200 else { return }
+            AbasImacros.compartilhada.rota = rota
+        case "chrome":
+            AbasImacros.compartilhada.barra = corpo["tabBar"] as? Bool ?? true
+        case "haptic":
+            vibrar(corpo["style"] as? String)
         default:
             break
+        }
+    }
+
+    /// O Safari não vibra no iPhone; dentro do app o site pede por aqui.
+    private func vibrar(_ estilo: String?) {
+        switch estilo {
+        case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case "selection": UISelectionFeedbackGenerator().selectionChanged()
+        case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 
