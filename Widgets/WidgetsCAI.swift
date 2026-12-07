@@ -92,6 +92,16 @@ private func itensDeHoje(_ entrada: EntradaCAI) -> [ItemHoje]? {
     return itens
 }
 
+/// Sem resumo: diz por onde os dados deveriam chegar, para saber o que a instalação permitiu.
+private var semDados: String {
+    switch CofreWidget.via {
+    case "grupo": "Abra o C.A.I. para atualizar."
+    case "chaveiro": "Abra o C.A.I. para atualizar (sem App Group)."
+    default: "Esta instalação não deixa o widget ler o C.A.I."
+    }
+}
+private var semDadosCurto: String { CofreWidget.via == "nenhuma" ? "Widget sem acesso" : "Abra o C.A.I." }
+
 private func km(_ valor: Double) -> String {
     "\(valor.formatted(.number.precision(.fractionLength(valor < 10 ? 1 : 0)).locale(Locale(identifier: "pt_BR")))) km"
 }
@@ -108,7 +118,7 @@ struct HojeWidgetView: View {
                 if let itens, let primeiro = itens.first(where: { !$0.feito }) ?? itens.first {
                     Label(primeiro.texto, systemImage: primeiro.icone)
                 } else {
-                    Text(itens == nil ? "Abra o C.A.I." : "Dia livre")
+                    Text(itens == nil ? semDadosCurto : "Dia livre")
                 }
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
@@ -118,7 +128,7 @@ struct HojeWidgetView: View {
                             Label(item.texto, systemImage: item.feito ? "checkmark" : item.icone)
                                 .font(.caption).lineLimit(1)
                         }
-                    } else { Text("Abra o C.A.I. para atualizar").font(.caption) }
+                    } else { Text(semDados).font(.caption) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             default:
@@ -137,7 +147,7 @@ struct HojeWidgetView: View {
                             linha(item)
                         }
                     } else {
-                        Text("Abra o C.A.I. para atualizar o dia.").font(.subheadline).foregroundStyle(.secondary)
+                        Text(semDados).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -194,7 +204,7 @@ struct SemanaWidgetView: View {
                         Label(km(kmFeitos), systemImage: "figure.run").font(.caption)
                         Label("\(treinos) \(treinos == 1 ? "treino" : "treinos")\(porFazer > 0 ? ", \(porFazer) por fazer" : "")",
                               systemImage: "dumbbell.fill").font(.caption)
-                    } else { Text("Abra o C.A.I.").font(.caption) }
+                    } else { Text(semDados).font(.caption) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             case .systemSmall:
@@ -205,7 +215,7 @@ struct SemanaWidgetView: View {
                         Label("\(treinos) \(treinos == 1 ? "treino" : "treinos")", systemImage: "dumbbell.fill")
                             .font(.subheadline).foregroundStyle(CorCAI.anilha)
                         if porFazer > 0 { Text("\(porFazer) por fazer").font(.caption).foregroundStyle(.secondary) }
-                    } else { Text("Abra o C.A.I. para atualizar.").font(.caption).foregroundStyle(.secondary) }
+                    } else { Text(semDados).font(.caption).foregroundStyle(.secondary) }
                     Spacer(minLength: 0)
                 }
             default:
@@ -226,7 +236,7 @@ struct SemanaWidgetView: View {
                             }
                         }
                     } else {
-                        Text("Abra o C.A.I. para atualizar a semana.").font(.subheadline).foregroundStyle(.secondary)
+                        Text(semDados).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
