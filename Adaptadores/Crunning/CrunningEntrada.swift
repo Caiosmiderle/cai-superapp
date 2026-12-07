@@ -1,3 +1,4 @@
+import CrunningCore
 import SwiftData
 import SwiftUI
 import UIKit
