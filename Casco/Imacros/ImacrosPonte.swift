@@ -18,6 +18,7 @@ final class ImacrosPonte: NSObject, WKScriptMessageHandler {
         switch tipo {
         case "today":
             AtividadeRefeicao.encerrarTodas()
+            if let resumo = Resumo(corpo["summary"]) { PainelWidgets.usar(resumo) }
         case "file":
             guard let nome = corpo["filename"] as? String, let texto = corpo["text"] as? String else { return }
             compartilhar(nome: nome, texto: texto)

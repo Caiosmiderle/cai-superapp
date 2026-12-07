@@ -83,6 +83,38 @@ public enum AnilhaEntrada {
         }
     }
 
+    /// Um dia para os widgets do C.A.I.: a ficha feita ou a planejada (calendário do Anilha, o mesmo
+    /// da tela Calendário) e os cardios que não são corrida.
+    public struct DiaForca: Sendable {
+        public let feita: String?
+        public let planejada: String?
+        public let cardio: [String]
+    }
+
+    /// Os dias pedidos (AAAA-MM-DD); vazio sem conta logada.
+    public static func dias(_ datas: [String], hoje: String) async -> [String: DiaForca] {
+        let conta = ContaStore.compartilhada
+        if conta.carregando { await conta.abrir() }
+        guard conta.dono != nil else { return [:] }
+        let meses = Set(datas.map { String($0.prefix(7)) })
+        var eventos: [String: [CalendarEvent]] = [:]
+        for mes in meses {
+            for dia in TrainingCalendar.days(TrainingCalendarInput(data: conta.dados, month: mes, today: hoje)) where datas.contains(dia.date) {
+                eventos[dia.date] = dia.events
+            }
+        }
+        let cardios = conta.dados.active("runs").filter { ($0.string("activity") ?? "corrida") != "corrida" }
+        var saida: [String: DiaForca] = [:]
+        for data in datas {
+            let forca = (eventos[data] ?? []).filter { $0.kind == "strength" }
+            saida[data] = DiaForca(
+                feita: forca.first { $0.status == "done" }?.title,
+                planejada: forca.first { $0.status == "planned" }?.title,
+                cardio: cardios.filter { $0.string("local_date") == data }.map { Cardio.name($0) })
+        }
+        return saida
+    }
+
     /// Conta do Anilha logada neste iPhone.
     public static func logado() async -> Bool {
         let conta = ContaStore.compartilhada

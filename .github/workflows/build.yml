@@ -89,15 +89,25 @@ jobs:
           path: ${{ runner.temp }}/xcodebuild.log
           retention-days: 7
 
-      - name: Empacotar o .ipa
+      # Dois .ipa do mesmo build. CAI.ipa leva o App Group dos widgets numa assinatura ad-hoc (o
+      # Sideloadly troca a assinatura e lê os entitlements dela). Se o Sideloadly recusar o App Group
+      # na conta gratuita, CAI-sem-widgets.ipa é o de sempre: tudo igual, os widgets pedem para abrir o app.
+      - name: Empacotar os .ipa
         run: |
           APP="$RUNNER_TEMP/CAI.xcarchive/Products/Applications/CAI.app"
           ls "$APP/PlugIns" "$APP/Frameworks"
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/CAI.ipa" Payload)
-          ls -lh CAI.ipa
-          shasum -a 256 CAI.ipa | tee CAI.ipa.sha256
+          mkdir -p "$RUNNER_TEMP/sem/Payload" "$RUNNER_TEMP/com/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/sem/Payload/"
+          (cd "$RUNNER_TEMP/sem" && zip -qry "$GITHUB_WORKSPACE/CAI-sem-widgets.ipa" Payload)
+          cp -R "$APP" "$RUNNER_TEMP/com/Payload/"
+          A="$RUNNER_TEMP/com/Payload/CAI.app"
+          find "$A/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
+          codesign -f -s - --entitlements Suporte/CAIWidgets.entitlements "$A/PlugIns/CAIWidgets.appex"
+          codesign -f -s - --entitlements Suporte/CAI.entitlements "$A"
+          codesign -d --entitlements - "$A" 2>/dev/null | grep -A2 application-groups
+          (cd "$RUNNER_TEMP/com" && zip -qry "$GITHUB_WORKSPACE/CAI.ipa" Payload)
+          ls -lh CAI.ipa CAI-sem-widgets.ipa
+          shasum -a 256 CAI.ipa CAI-sem-widgets.ipa | tee CAI.ipa.sha256
 
       - name: Guardar o .ipa como artefato
         uses: actions/upload-artifact@v6
@@ -105,6 +115,7 @@ jobs:
           name: CAI-build-${{ github.run_number }}
           path: |
             CAI.ipa
+            CAI-sem-widgets.ipa
             CAI.ipa.sha256
           retention-days: 30
           if-no-files-found: error
@@ -117,7 +128,7 @@ jobs:
           TAG="build-${{ github.run_number }}"
           NOTAS=$(printf 'Build %s (commit %s). .ipa NÃO assinado: instale pelo Sideloadly (docs/INSTALAR.md).\n\nApps neste build:\n```\n%s\n```' \
             "${{ github.run_number }}" "${GITHUB_SHA::7}" "$(git submodule status)")
-          gh release create "$TAG" CAI.ipa CAI.ipa.sha256 \
+          gh release create "$TAG" CAI.ipa CAI-sem-widgets.ipa CAI.ipa.sha256 \
             --target "$GITHUB_SHA" \
             --title "C.A.I. $TAG" \
             --notes "$NOTAS" \

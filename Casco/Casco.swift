@@ -97,9 +97,14 @@ struct CascoView: View {
         .tint(selecao.atual.cor)
         .animation(.snappy(duration: 0.25), value: emAtividade)
         .onOpenURL { abrir($0) }
-        .task { await Pontes.conectarCrunningAoAnilha() }
+        .task {
+            await Pontes.conectarCrunningAoAnilha()
+            await PainelWidgets.atualizar()
+        }
         .onChange(of: fase) { _, fase in
             if fase == .active, CrunningEntrada.correndo { selecao.atual = .crunning }
+            // Saindo do app (ou voltando a ele): os widgets mostram o que acabou de mudar.
+            if fase == .background || fase == .active { Task { await PainelWidgets.atualizar() } }
             // Correndo em segundo plano, a página do imacros sai da memória: o iOS fecha primeiro
             // o app que mais gasta, e ele levaria a corrida junto. Os dados ficam no aparelho.
             if fase == .background, CrunningEntrada.correndo, selecao.atual != .imacros { ImacrosWeb.compartilhada.liberar() }

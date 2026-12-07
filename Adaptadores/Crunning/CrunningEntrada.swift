@@ -99,6 +99,35 @@ public enum CrunningEntrada {
         return feitas
     }
 
+    /// Um dia da semana para os widgets do C.A.I.: o que foi corrido e o que o plano pede.
+    public struct DiaCorrida: Sendable {
+        public let km: Double
+        public let planejado: String?
+        public let planejadoKm: Double?
+        /// O dia do plano já está marcado como feito ou perdido.
+        public let resolvido: Bool
+    }
+
+    /// Segunda a domingo da semana de `data` (calendário do CRUNNING: começa na segunda).
+    public static func semana(de data: Date) -> [DiaCorrida] {
+        let calendario = CalendarioTreino.padrao()
+        let inicio = CalendarioTreino.inicioDaSemana(data, calendario: calendario)
+        guard let banco, let fim = calendario.date(byAdding: .day, value: 7, to: inicio) else { return [] }
+        let contexto = ModelContext(banco)
+        let corridas = (try? contexto.fetch(FetchDescriptor<Corrida>(
+            predicate: #Predicate { $0.inicio >= inicio && $0.inicio < fim && !$0.exemplo && !$0.simulada }))) ?? []
+        let agenda = (try? contexto.fetch(FetchDescriptor<PlanoAtivo>()))?.first?.agenda
+        return (0..<7).map { d in
+            let dia = calendario.date(byAdding: .day, value: d, to: inicio) ?? inicio
+            let metros = corridas.filter { calendario.isDate($0.inicio, inSameDayAs: dia) }.reduce(0) { $0 + $1.distanciaMetros }
+            let posicao = agenda?.posicao(de: dia, calendario: calendario)
+            let sessao = posicao.flatMap { agenda?.sessao(semana: $0.semana, dia: $0.dia) }
+            let status = posicao.map { agenda?.status(semana: $0.semana, dia: $0.dia) ?? .planejada } ?? .planejada
+            return DiaCorrida(km: metros / 1000, planejado: sessao?.treino.nome,
+                              planejadoKm: sessao.map { $0.distancia / 1000 }, resolvido: status != .planejada)
+        }
+    }
+
     /// Chave da Anthropic que você colou no CRUNNING (Keychain deste iPhone), para o chat do imacros.
     public static var chaveAnthropic: String? { Chaveiro.ler() }
 
