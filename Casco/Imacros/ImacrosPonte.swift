@@ -7,7 +7,8 @@ import WebKit
 /// - `file`: arquivo exportado (o WKWebView não baixa blob), aberto na folha de compartilhar;
 /// - `backup`: um por dia, guardado em Documentos/imacros-backups (app Arquivos > C.A.I.);
 /// - `route` e `chrome`: a tela atual e se há sheet aberta, para a barra de abas nativa;
-/// - `haptic`: vibração nos toques importantes.
+/// - `haptic`: vibração nos toques importantes;
+/// - `requestWorkouts`, `weight`, `requestKey`: as pontes com o CRUNNING e o Anilha (Pontes).
 @MainActor
 final class ImacrosPonte: NSObject, WKScriptMessageHandler {
     private let atividade = AtividadeRefeicao()
@@ -33,6 +34,14 @@ final class ImacrosPonte: NSObject, WKScriptMessageHandler {
             AbasImacros.compartilhada.barra = corpo["tabBar"] as? Bool ?? true
         case "haptic":
             vibrar(corpo["style"] as? String)
+        case "requestWorkouts":
+            guard let web = message.webView, let desde = corpo["since"] as? String, desde.count == 10 else { return }
+            Task { await Pontes.enviarTreinos(desde: desde, para: web) }
+        case "weight":
+            if let kg = corpo["weightKg"] as? Double { Pontes.usarPeso(kg) }
+        case "requestKey":
+            guard let web = message.webView else { return }
+            Task { await Pontes.enviarChave(para: web) }
         default:
             break
         }

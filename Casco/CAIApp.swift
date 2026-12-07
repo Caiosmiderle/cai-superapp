@@ -27,6 +27,11 @@ final class CAIDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// Em pé sempre; deitado só com a tela do treino do Anilha aberta (regra do próprio Anilha).
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        AnilhaEntrada.orientacoes
+    }
+
     func application(
         _ application: UIApplication,
         configurationForConnecting connectingSceneSession: UISceneSession,

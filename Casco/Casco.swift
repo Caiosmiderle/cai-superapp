@@ -91,6 +91,7 @@ struct CascoView: View {
         }
         .animation(.snappy(duration: 0.25), value: emAtividade)
         .onOpenURL { abrir($0) }
+        .task { await Pontes.conectarCrunningAoAnilha() }
         .onChange(of: fase) { _, fase in
             if fase == .active, CrunningEntrada.correndo { selecao.atual = .crunning }
             // Correndo em segundo plano, a página do imacros sai da memória: o iOS fecha primeiro
