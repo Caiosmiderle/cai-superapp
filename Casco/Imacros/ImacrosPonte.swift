@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// Recebe as mensagens do site (src/native/bridge.ts no macros-app):
-/// - `today`: resumo do dia para a Live Activity "Próxima refeição";
+/// - `today`: resumo do dia (a Live Activity saiu; o resumo fica para os widgets);
 /// - `file`: arquivo exportado (o WKWebView não baixa blob), aberto na folha de compartilhar;
 /// - `backup`: um por dia, guardado em Documentos/imacros-backups (app Arquivos > C.A.I.);
 /// - `route` e `chrome`: a tela atual e se há sheet aberta, para a barra de abas nativa;
@@ -11,16 +11,13 @@ import WebKit
 /// - `requestWorkouts`, `weight`, `requestKey`: as pontes com o CRUNNING e o Anilha (Pontes).
 @MainActor
 final class ImacrosPonte: NSObject, WKScriptMessageHandler {
-    private let atividade = AtividadeRefeicao()
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         // Só o próprio site fala com o app.
         guard message.frameInfo.securityOrigin.host == ImacrosWeb.dominio,
               let corpo = message.body as? [String: Any], let tipo = corpo["type"] as? String else { return }
         switch tipo {
         case "today":
-            let ligada = corpo["liveActivity"] as? Bool ?? true
-            atividade.atualizar(ligada ? Resumo(corpo["summary"]) : nil)
+            AtividadeRefeicao.encerrarTodas()
         case "file":
             guard let nome = corpo["filename"] as? String, let texto = corpo["text"] as? String else { return }
             compartilhar(nome: nome, texto: texto)

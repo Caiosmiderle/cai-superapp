@@ -16,6 +16,12 @@ public struct AnilhaTela: View {
     }
 }
 
+/// O fundo do Anilha, para a faixa do seletor do casco combinar com a tela embaixo.
+public struct AnilhaFundo: View {
+    public init() {}
+    public var body: some View { FundoAnilha() }
+}
+
 @MainActor
 public enum AnilhaEntrada {
     /// Treino aberto na tela (a folha do treino em andamento).

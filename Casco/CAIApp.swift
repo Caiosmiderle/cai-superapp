@@ -24,6 +24,7 @@ final class CAIDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         CrunningEntrada.aoAbrir(application, opcoes: launchOptions)
+        AtividadeRefeicao.encerrarTodas()
         return true
     }
 

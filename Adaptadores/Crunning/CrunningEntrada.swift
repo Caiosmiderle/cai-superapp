@@ -14,6 +14,12 @@ public struct CrunningTela: View {
     }
 }
 
+/// O fundo do CRUNNING, para a faixa do seletor do casco combinar com a tela embaixo.
+public struct CrunningFundo: View {
+    public init() {}
+    public var body: some View { FundoView() }
+}
+
 @MainActor
 public enum CrunningEntrada {
     /// O que o AppDelegate do CRUNNING faz em toda abertura do processo, inclusive quando o iOS

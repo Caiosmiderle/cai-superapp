@@ -72,7 +72,7 @@ terco_crun = com_logo(fundo((0x26, 0x2E, 0x24), (0x0B, 0x0F, 0x0D)),
 terco_anil = com_logo(fundo((0x5A, 0xC8, 0xFF), (0x00, 0x99, 0xFF)),
                       mascara(anil, 0, (255, 255, 255)), (95, 95, 417, 417), 270, (762, 345))
 terco_macr = com_logo(fundo((0x0E, 0x7C, 0x5F), (0x0E, 0x7C, 0x5F)),
-                      mascara(macr, 0, (255, 255, 255)), (70, 70, 442, 442), 280, (512, 790))
+                      mascara(macr, 0, (255, 255, 255)), (40, 120, 480, 400), 390, (512, 785))
 
 icone = Image.new("RGBA", (S, S))
 icone.paste(terco_crun, (0, 0), setor(90, 210))

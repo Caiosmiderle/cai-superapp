@@ -76,19 +76,25 @@ struct CascoView: View {
         // Só o app escolhido fica montado: cada um aplica o próprio tema (claro/escuro) à janela.
         // O estado que importa vive fora das telas (corrida, treino, dados) e a página do imacros
         // é guardada (ImacrosWeb), então trocar não perde nada além da posição de navegação.
-        Group {
-            switch selecao.atual {
-            case .crunning: CrunningTela()
-            case .anilha: AnilhaTela()
-            case .imacros: ImacrosTela()
-            }
-        }
-        .tint(selecao.atual.cor)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // O seletor fica numa faixa própria, acima do app (não por cima): as telas do CRUNNING e do
+        // Anilha moram em TabView/NavigationStack, que não respeitam um safeAreaInset de fora, e o
+        // topo delas ficava escondido atrás do seletor. Embaixo da faixa vai o fundo do próprio app.
+        VStack(spacing: 0) {
             if !emAtividade {
                 Seletor(atual: $selecao.atual)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
+            Group {
+                switch selecao.atual {
+                case .crunning: CrunningTela()
+                case .anilha: AnilhaTela()
+                case .imacros: ImacrosTela()
+                }
+            }
+            .frame(maxHeight: .infinity)
         }
+        .background { FundoDoApp(app: selecao.atual) }
+        .tint(selecao.atual.cor)
         .animation(.snappy(duration: 0.25), value: emAtividade)
         .onOpenURL { abrir($0) }
         .task { await Pontes.conectarCrunningAoAnilha() }
@@ -117,13 +123,25 @@ struct CascoView: View {
     }
 }
 
-/// O seletor de cima: três cápsulas num vidro, a escolhida com a cor do app.
+/// O fundo do app escolhido, de ponta a ponta (passa atrás da barra de status e do seletor).
+private struct FundoDoApp: View {
+    let app: AppCAI
+    var body: some View {
+        switch app {
+        case .crunning: CrunningFundo()
+        case .anilha: AnilhaFundo()
+        case .imacros: Color(uiColor: .systemBackground).ignoresSafeArea()
+        }
+    }
+}
+
+/// O seletor de cima: só os três logos numa cápsula de vidro pequena, o escolhido em destaque.
 struct Seletor: View {
     @Binding var atual: AppCAI
     @Namespace private var marca
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(AppCAI.allCases) { app in
                 let escolhido = app == atual
                 Button {
@@ -131,51 +149,32 @@ struct Seletor: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     withAnimation(.snappy(duration: 0.25)) { atual = app }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(app.logo)
-                            .resizable()
-                            .frame(width: 20, height: 20)
-                            .clipShape(.rect(cornerRadius: 5))
-                        Text(app.nome)
-                            .font(.subheadline.weight(escolhido ? .semibold : .regular))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(escolhido ? Color.primary : Color.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background {
-                        if escolhido {
-                            Capsule()
-                                .fill(app.cor.opacity(0.22))
-                                .overlay(Capsule().strokeBorder(app.cor.opacity(0.55), lineWidth: 1))
-                                .matchedGeometryEffect(id: "escolhido", in: marca)
+                    Image(app.logo)
+                        .resizable()
+                        .frame(width: 24, height: 24)
+                        .clipShape(.rect(cornerRadius: 6))
+                        .opacity(escolhido ? 1 : 0.55)
+                        .saturation(escolhido ? 1 : 0.4)
+                        .frame(width: 46, height: 32)
+                        .background {
+                            if escolhido {
+                                Capsule()
+                                    .fill(app.cor.opacity(0.22))
+                                    .overlay(Capsule().strokeBorder(app.cor.opacity(0.6), lineWidth: 1))
+                                    .matchedGeometryEffect(id: "escolhido", in: marca)
+                            }
                         }
-                    }
-                    .contentShape(.capsule)
+                        .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(app.nome)
                 .accessibilityAddTraits(escolhido ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(3)
         .glassEffect(.regular, in: .capsule)
-        .padding(.horizontal, 16)
         .padding(.top, 2)
-        .padding(.bottom, 6)
-        // Faixa de vidro do topo da tela até o seletor, sumindo embaixo: o conteúdo que rola por
-        // trás (lista do Anilha, página do imacros) não aparece cru sob o relógio.
-        .background(alignment: .top) {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.65),
-                                           .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
-        }
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
     }
 }
