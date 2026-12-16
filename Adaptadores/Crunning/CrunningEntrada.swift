@@ -75,10 +75,9 @@ public enum CrunningEntrada {
         public let fcMedia: Int?
     }
 
-    /// O mesmo banco do CRUNNING (o padrão do SwiftData), aberto à parte: a tela do CRUNNING pode
-    /// nem ter sido montada nesta abertura.
-    private static let banco: ModelContainer? = try? ModelContainer(
-        for: Corrida.self, TreinoSalvo.self, PlanoAtivo.self, Tenis.self, ConversaCoach.self)
+    /// O banco único do CRUNNING (BancoCrunning), o mesmo da tela: antes era um segundo
+    /// ModelContainer no mesmo arquivo, e as mudanças de um não apareciam no outro.
+    private static var banco: ModelContainer? { BancoCrunning.container }
 
     /// Corridas reais (sem exemplo nem GPS simulado) desde a data.
     public static func corridas(desde: Date) -> [CorridaFeita] {

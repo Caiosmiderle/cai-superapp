@@ -21,7 +21,9 @@ enum PainelWidgets {
     }
 
     static func atualizar() async {
-        guard !rodando else { return }
+        // Sem App Group nesta instalação (Apple ID gratuito no Sideloadly), o widget não lê nada:
+        // não vale montar a semana (e fazer isso ao sair do app só atrasa o iOS).
+        guard CofreWidget.pasta != nil, !rodando else { return }
         rodando = true
         defer { rodando = false }
         let agora = Date.now
